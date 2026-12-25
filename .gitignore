@@ -1,0 +1,13 @@
+.*
+!.github/
+!.gitignore
+__pycache__/
+*.sqlite*
+*.db*
+*.onnx
+*.caffemodel
+*.mp4
+*.jpg
+*.json*
+*.csv
+*.env

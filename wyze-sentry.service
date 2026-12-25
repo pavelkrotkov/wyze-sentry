@@ -1,0 +1,18 @@
+[Unit]
+Description=Wyze Sentry personal notifications
+
+[Service]
+WorkingDirectory=%h/dev/wyze-sentry
+ExecStart=%h/dev/wyze-sentry/.venv/bin/python -B -m sentry
+Restart=always
+RestartSec=30
+TimeoutStopSec=240
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=true
+Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
+MemoryMax=1400M
+TasksMax=64
+
+[Install]
+WantedBy=default.target

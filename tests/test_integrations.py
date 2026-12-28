@@ -12,7 +12,10 @@ def test_private_before_send(monkeypatch):
     monkeypatch.setattr("sentry.__main__.load", lambda: config)
     post = Mock()
     monkeypatch.setattr(requests, "post", post)
-    post.return_value.json.return_value = {"result": {"type": "group", "id": 42}}
+    post.return_value.json.return_value = {
+        "ok": True,
+        "result": {"type": "group", "id": 42},
+    }
     with pytest.raises(ValueError):
         main(["--test"])
     assert post.call_count == 1
@@ -37,15 +40,14 @@ def test_text_receipt(monkeypatch):
     assert not post.call_args.kwargs["allow_redirects"]
 
 
-def test_review(monkeypatch):
-    post = Mock()
-    monkeypatch.setattr(requests, "post", post)
-    monkeypatch.setattr(cloud, "frames", lambda *_: [b"frame"])
-    parts = [{"type": "output_text", "text": "YES."}]
-    data = {"status": "completed", "output": [{"content": parts}]}
-    post.return_value.json.return_value = data
-    assert cloud.review("fake", "unused", 0.5)
-    assert post.call_args.kwargs["json"]["store"] is False
-    data["status"] = "incomplete"
-    with pytest.raises(ValueError):
-        cloud.answer(data)
+def test_selection(monkeypatch):
+    frames = [b"early", b"person", b"late"]
+    monkeypatch.setattr(cloud, "frames", lambda *_: frames)
+    monkeypatch.setattr(
+        cloud.subscription, "review", lambda pics: pics.index(b"person")
+    )
+    # The optional trigger at 0.15s shifts all later frame indices.
+    assert cloud.review("unused", 0.15) == 0.5
+    assert cloud.review("unused", 0.5) == 1.5
+    monkeypatch.setattr(cloud.subscription, "review", lambda *_: None)
+    assert cloud.review("unused", "") is None

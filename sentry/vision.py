@@ -6,6 +6,7 @@ from pathlib import Path
 import cv2 as cv
 
 from . import detectors
+from .policy import route
 from .sampling import samples
 
 
@@ -39,10 +40,28 @@ def _fallbacks(frames, models):
         yield "crop", 9.5, detectors.small(models, frames[9.5], 320)
 
 
+def _scores(scores):
+    person, car = map(float, scores)
+    if not (0 <= person <= 1 and 0 <= car <= 1):
+        raise ValueError("Invalid detection score")
+    return person, car
+
+
+def _person_stage(stage, person, hit, passes):
+    if route(stage, person) != "person":
+        return stage
+    # The first candidate ends the initial search, so every earlier score
+    # was below 0.5. Only a distinct timestamp can corroborate this hit.
+    for _, second, scores in passes:
+        if second != hit and max(_scores(scores)) >= 0.5:
+            return stage
+    return "review"
+
+
 def analyze(
     path: str, threshold: float, models: Path
 ) -> tuple[str, float, float | str]:
-    """Only high-confidence people bypass review. Cars always require review."""
+    """Keep the first person frame even if a car corroborates it later."""
     if not 0 < threshold <= 0.5:
         raise ValueError("Invalid review threshold")
     cv.setNumThreads(2)
@@ -50,12 +69,10 @@ def analyze(
     # Closing the generator on an early hit also releases the decoder.
     with closing(_passes(path, models)) as passes:
         for stage, second, scores in passes:
-            person, car = map(float, scores)
-            if not (0 <= person <= 1 and 0 <= car <= 1):
-                raise ValueError("Invalid detection score")
+            person, car = _scores(scores)
             # A simultaneous high-confidence person takes priority over a car.
             if person >= 0.5:
-                return stage, person, second
+                return _person_stage(stage, person, second, passes), person, second
             if car >= threshold:
                 return "car_review", car, second
             peak = max(peak, person, car)

@@ -69,6 +69,7 @@ class Worker:
         self.client = client
         self.store = store
         self.events = {}
+        self.polled = 0
         self.photos = Photos(client)
 
     def poll(self):

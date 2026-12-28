@@ -38,10 +38,9 @@ def preflight():
         timeout=15,
         check=True,
     )
-    if (
-        "logged in using chatgpt"
-        not in (p.stdout + "\n" + p.stderr).lower().splitlines()
-    ):
+    # Match a whole line so "Not logged in using ChatGPT" cannot pass.
+    lines = (p.stdout + "\n" + p.stderr).splitlines()
+    if "logged in using chatgpt" not in {line.strip().lower() for line in lines}:
         raise RuntimeError("Expected ChatGPT login")
 
 

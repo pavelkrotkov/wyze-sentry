@@ -30,6 +30,9 @@ def test_login(monkeypatch):
     monkeypatch.setattr(sub.subprocess, "run", fake)
     with pytest.raises(RuntimeError):
         sub.preflight()
+    fake.return_value.stderr = "  Logged in using ChatGPT  "
+    fake.return_value.stdout = ""
+    sub.preflight()
 
 
 @pytest.mark.skipif(not hasattr(os, "memfd_create"), reason="Linux only")

@@ -9,6 +9,7 @@ import time
 from contextlib import closing
 from threading import Event
 
+from . import subscription
 from .config import PRIVATE, load
 from .notify import telegram
 from .state import Store
@@ -48,6 +49,10 @@ def main(args):
         return
     if args:
         raise ValueError("Unexpected arguments")
+    try:
+        subscription.preflight()
+    except Exception as error:  # noqa: BLE001 - local detections can still run
+        logger.warning("Terra unavailable (%s)", type(error).__name__)
     # A second opener would claim the first worker's pending deliveries.
     with (PRIVATE / "worker.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

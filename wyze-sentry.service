@@ -10,9 +10,10 @@ TimeoutStopSec=240
 UMask=0077
 LimitCORE=0
 NoNewPrivileges=true
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
 MemoryMax=1400M
-TasksMax=64
+TasksMax=128
 
 [Install]
 WantedBy=default.target

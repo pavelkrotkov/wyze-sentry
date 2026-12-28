@@ -12,6 +12,7 @@ MEDIA_HOSTS = {"prod-sight-safe-auth.wyze.com", "c-t-usw2.s3.us-west-2.amazonaws
 
 STORAGE = {
     "c6usw2.blob.core.windows.net",
+    "c12usw2.blob.core.windows.net",
     "cpl-t-usw2.s3.us-west-2.amazonaws.com",
     "c-t-usw2.s3.us-west-2.amazonaws.com",
 }

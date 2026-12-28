@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "frame": {"type": "integer", "minimum": 0, "maximum": 13},
+    "evidence": {"type": "string"}
+  },
+  "required": ["frame", "evidence"],
+  "additionalProperties": false
+}

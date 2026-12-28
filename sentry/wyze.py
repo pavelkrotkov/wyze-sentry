@@ -20,6 +20,7 @@ class Event:
     ts: int
     # A signed URL grants access to the clip, so exclude it from logs.
     url: str | None = field(repr=False)
+    sound: bool = False
 
 
 def _now():
@@ -114,7 +115,13 @@ class Client:
         url = next(
             (f["url"] for f in files if str(f["type"]) == "2" and f.get("url")), None
         )
-        return Event(str(item["event_id"]), camera, int(item["event_ts"]), url)
+        return Event(
+            str(item["event_id"]),
+            camera,
+            int(item["event_ts"]),
+            url,
+            str(item.get("event_value")) == "2",
+        )
 
     def events(self, start_ms, end_ms):
         """Include both endpoints so an individual signed URL can be refreshed."""

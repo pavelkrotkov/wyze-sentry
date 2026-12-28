@@ -69,3 +69,27 @@ def test_bad_clip(video):
     with pytest.raises(ValueError, match="Too few"):
         vision.analyze("clip", 0.2, Path())
     video.release.assert_called_once()
+
+
+@pytest.mark.parametrize("second", [(0.5, 0), (0, 0.5)])
+def test_confirmed_first_frame(video, second):
+    detectors.nano.side_effect = [(0.7, 0), second]
+    # The attachment must show the person, even if the next hit is a car.
+    assert vision.analyze("clip", 0.15, Path()) == ("v5", 0.7, 0.5)
+    assert video.grab.call_count == 16
+    video.release.assert_called_once()
+    detectors.ssd.assert_not_called()
+
+
+def test_repeated_timestamp_needs_review(video):
+    # A second model sees the same frame. Another frame is below 0.50.
+    detectors.nano.side_effect = [(0.9, 0), (0, 0.49)] + [(0, 0)] * 3
+    detectors.small.side_effect = [(0.8, 0), (0, 0), (0, 0)]
+    assert vision.analyze("clip", 0.15, Path()) == ("review", 0.9, 0.5)
+    video.release.assert_called_once()
+
+
+def test_late_confirmation(video):
+    detectors.nano.side_effect = [(0, 0)] * 4 + [(0.78, 0)]
+    detectors.small.side_effect = [(0, 0), (0, 0), (0.5, 0)]
+    assert vision.analyze("clip", 0.5, Path()) == ("late", 0.78, 11.5)

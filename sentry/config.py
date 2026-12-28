@@ -25,7 +25,8 @@ def _check_owner(path):
 def _read(path):
     config = json.loads(path.read_text())
     ZoneInfo(config["TZ"])
-    for name in ("SENSITIVE", "OUTDOOR"):
+    config.setdefault("IGNORE_SOUND", [])
+    for name in ("SENSITIVE", "OUTDOOR", "IGNORE_SOUND"):
         if not isinstance(config[name], list):
             raise TypeError(name)
     for key in (
@@ -33,7 +34,6 @@ def _read(path):
         "WYZE_PASSWORD",
         "WYZE_KEY_ID",
         "WYZE_API_KEY",
-        "OPENAI_API_KEY",
         "TELEGRAM_BOT_TOKEN",
         "TELEGRAM_CHAT_ID",
     ):

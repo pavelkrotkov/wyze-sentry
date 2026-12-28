@@ -1,4 +1,4 @@
-"""Single-worker SQLite inbox and outbox. All timestamps are epoch milliseconds."""
+"""Single-worker SQLite inbox and outbox. Event times are epoch milliseconds. Frame offsets are seconds."""
 
 import sqlite3
 from pathlib import Path
@@ -40,6 +40,12 @@ class Store:
             CREATE INDEX IF NOT EXISTS pending ON events(status, ts);
             CREATE INDEX IF NOT EXISTS membership ON events(alert);
         """)
+        # Additive migration also covers existing event queues. Older workers can
+        # still use their explicit column lists if the release is rolled back.
+        if "preview_second" not in {
+            row[1] for row in self.db.execute("PRAGMA table_info(events)")
+        }:
+            self.db.execute("ALTER TABLE events ADD COLUMN preview_second REAL")
         with self.db:
             self.db.execute(
                 "INSERT OR IGNORE INTO checkpoint VALUES (1,?,?)", (now, now)
@@ -99,7 +105,14 @@ class Store:
             ).fetchone()
         return Job(*row) if row else None
 
-    def resolve(self, job: Job, outcome: str, now: int, group: str | None = None):
+    def resolve(
+        self,
+        job: Job,
+        outcome: str,
+        now: int,
+        group: str | None = None,
+        second: float | None = None,
+    ) -> int | None:
         # Commit the verdict and outbox membership together, including on replay.
         with self.db:
             changed = self.db.execute(
@@ -108,7 +121,24 @@ class Store:
             )
             if changed.rowcount and outcome == "person":
                 alert = self._group(job.ts, group, now)
-                self.db.execute("UPDATE events SET alert=? WHERE id=?", (alert, job.id))
+                # Keep only the selected offset. A retry can fetch the matching
+                # clip without storing the JPEG or rerunning the reviewer.
+                self.db.execute(
+                    "UPDATE events SET alert=?, preview_second=? WHERE id=?",
+                    (alert, second, job.id),
+                )
+                return alert
+        return None
+
+    def preview(self, alert: Alert) -> tuple[Job, float] | None:
+        # Pick the same camera after restart, even for simultaneous events.
+        # Older queued text alerts have no frame offset.
+        row = self.db.execute(
+            "SELECT id,camera,ts,preview_second FROM events WHERE alert=? "
+            "AND preview_second IS NOT NULL ORDER BY ts,id LIMIT 1",
+            (alert.id,),
+        ).fetchone()
+        return (Job(*row[:3]), row[3]) if row else None
 
     def _group(self, ts, scope, now):
         # A NULL scope never matches, so indoor events always get their own alert.
@@ -130,7 +160,7 @@ class Store:
             "INSERT INTO alerts(scope,ts,due) VALUES (?,?,?)", (scope, ts, due)
         ).lastrowid
 
-    def due(self, now: int) -> Alert | None:
+    def due(self, now: int, *, claim=True) -> Alert | None:
         with self.db:
             self.db.execute(
                 "UPDATE alerts SET status='stale' WHERE status='queued' AND ts < ?",
@@ -143,12 +173,26 @@ class Store:
             if not row:
                 return None
             ident, ts = row
-            self.db.execute("UPDATE alerts SET status='sending' WHERE id=?", (ident,))
+            # Recovery can block on video retrieval. Leave it queued until
+            # the single worker is ready to contact Telegram.
+            if claim:
+                self.db.execute(
+                    "UPDATE alerts SET status='sending' WHERE id=?", (ident,)
+                )
             names = self.db.execute(
                 "SELECT DISTINCT camera FROM events WHERE alert=? ORDER BY camera",
                 (ident,),
             )
             return Alert(ident, tuple(name for (name,) in names), ts)
+
+    def claim(self, alert: Alert, now: int) -> bool:
+        with self.db:
+            return bool(
+                self.db.execute(
+                    "UPDATE alerts SET status='sending' WHERE id=? AND status='queued' AND ts>=?",
+                    (alert.id, now - MAX_AGE),
+                ).rowcount
+            )
 
     def sent(self, alert: Alert, now: int):
         with self.db:
